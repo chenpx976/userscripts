@@ -1,22 +1,19 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { JSDOM } from 'jsdom';
 import { findPanLink, showDirectLink } from '../src/main.js';
 
 const shareUrl = 'https://pan.baidu.com/s/example?pwd=abcd&source=seedog';
 
-function makePage(script = `var panLink = "${shareUrl}";`) {
-  return new JSDOM(`
-    <div class="content">
-      <p class="link-start"></p>
-      <div class="mobile-pan" style="display: inline-block"><div id="qrcode"></div></div>
-      <p class="pc-tip">请使用手机扫码</p>
-      <p class="pc-tip">请使用百度网盘打开</p>
-    </div>
-    <script>
-      ${script}
-    </script>
-  `).window;
+const fixture = readFileSync(new URL('fixtures/link-start.html', import.meta.url), 'utf8');
+
+function makePage(script) {
+  const { window } = new JSDOM(fixture);
+  if (script !== undefined) {
+    window.document.querySelector('script:not([src])').textContent = script;
+  }
+  return window;
 }
 
 test('reads a quoted destination and keeps the extraction code in the URL', () => {
@@ -46,7 +43,11 @@ test('mounts one clickable link, hides the QR and instructions, and copies the f
   const { document, navigator } = makePage();
   let copied;
   Object.defineProperty(navigator, 'clipboard', {
-    value: { writeText: async (value) => { copied = value; } },
+    value: {
+      writeText: async (value) => {
+        copied = value;
+      },
+    },
   });
 
   showDirectLink(document);
@@ -93,7 +94,11 @@ test('keeps the QR visible when the destination could come from a block comment'
 test('offers manual copying when the clipboard is unavailable or rejects the write', async () => {
   const clipboards = [
     undefined,
-    { writeText: async () => { throw new Error('Clipboard denied'); } },
+    {
+      writeText: async () => {
+        throw new Error('Clipboard denied');
+      },
+    },
   ];
 
   for (const clipboard of clipboards) {

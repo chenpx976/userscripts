@@ -1,4 +1,5 @@
-const panLinkDeclaration = /^\s*(?:var|let|const)\s+panLink\s*=\s*(?:"([^"\\\r\n]+)"|'([^'\\\r\n]+)')\s*(?:;|(?![\s\S]))/m;
+const panLinkDeclaration =
+  /^\s*(?:var|let|const)\s+panLink\s*=\s*(?:"([^"\\\r\n]+)"|'([^'\\\r\n]+)')\s*(?:;|(?![\s\S]))/m;
 const panelId = 'seedog-direct-link';
 
 export function findPanLink(document) {

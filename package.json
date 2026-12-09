@@ -1,17 +1,32 @@
 {
   "name": "userscript",
   "private": true,
-  "workspaces": ["scripts/*"],
+  "workspaces": [
+    "scripts/*"
+  ],
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=24.15.0",
+    "npm": "^11.0.0"
   },
   "scripts": {
-    "dev": "npm run dev --workspace seedog-direct-link",
+    "dev": "node -e \"console.error('用法：npm run dev --workspace <name>'); process.exitCode = 1\"",
+    "new": "node tools/create-script.mjs",
     "build": "npm run build --workspaces",
-    "test": "npm run test --workspaces --if-present"
+    "test": "node --test \"tools/test/*.test.mjs\" && npm test --workspaces",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "eslint .",
+    "check:metadata": "node tools/check-metadata.mjs",
+    "check": "npm run format:check && npm run lint && npm test && npm run build && npm run check:metadata",
+    "preview:seedog": "npm run preview --workspace seedog-direct-link"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
     "vite": "^8.4.2",
     "vite-plugin-monkey": "^8.1.1"
-  }
+  },
+  "packageManager": "npm@11.12.1"
 }
