@@ -10,6 +10,8 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    outputs:
+      artifact-id: ${{ steps.artifact.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -21,8 +23,53 @@ jobs:
       - run: npm install --global npm@11.12.1
       - run: npm ci
       - run: npm run check
+        env:
+          USERSCRIPT_BUILD_NUMBER: ${{ github.run_number }}
       - uses: actions/upload-artifact@v7.0.2
+        id: artifact
         with:
-          name: userscripts
-          path: scripts/*/dist/*.user.js
+          name: userscripts-${{ github.run_attempt }}
+          path: |
+            scripts/*/dist/*.user.js
+            scripts/*/dist/*.meta.js
           if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-userscripts
+      queue: max
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          artifact-ids: ${{ needs.check.outputs.artifact-id }}
+          path: release
+      - name: Publish userscripts
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="build-$GITHUB_RUN_NUMBER"
+          if draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
+            if [[ "$draft" == false ]]; then
+              echo "$tag is already published."
+              exit 0
+            fi
+          else
+            gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Build $GITHUB_RUN_NUMBER" --notes "Commit $GITHUB_SHA"
+          fi
+
+          shopt -s globstar
+          gh release upload "$tag" --clobber release/**/*.user.js release/**/*.meta.js
+
+          main_sha=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)
+          if [[ "$main_sha" != "$GITHUB_SHA" ]]; then
+            echo "Main has moved to $main_sha. Leaving $tag unpublished."
+            exit 0
+          fi
+          gh release edit "$tag" --draft=false --latest

@@ -37,19 +37,22 @@ export async function createScript(spec, base = scriptsDir) {
     'vite.config.js': `
       import { defineConfig } from 'vite';
       import monkey from 'vite-plugin-monkey';
+      import { releaseOptions } from '../../tools/release-options.mjs';
+      import pkg from './package.json' with { type: 'json' };
+
+      const release = releaseOptions({ slug: pkg.name, version: pkg.version });
 
       export const monkeyOptions = {
         entry: 'src/main.js',
         userscript: {
+          ...release.userscript,
           name: ${JSON.stringify(name.trim())},
           namespace: 'https://github.com/chenpx976/userscript',
           match: [${JSON.stringify(match)}],
           'run-at': 'document-idle',
           grant: ['none'],
         },
-        build: {
-          fileName: '${slug}.user.js',
-        },
+        build: release.build,
       };
 
       export default defineConfig({ plugins: [monkey(monkeyOptions)] });

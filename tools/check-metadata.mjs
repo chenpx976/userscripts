@@ -1,7 +1,8 @@
 import { readdir, readFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
+import { releaseOptions } from './release-options.mjs';
 
 function parseMetadata(source) {
   const [start, ...lines] = source.split(/\r?\n/);
@@ -42,30 +43,45 @@ function verifyMetadata(source, expected) {
 
 export async function checkMetadata(scriptsDir) {
   const identities = new Map();
+  const assetNames = new Map();
   const workspaces = await readdir(scriptsDir, { withFileTypes: true });
   for (const workspace of workspaces.filter((entry) => entry.isDirectory())) {
     const dir = join(scriptsDir, workspace.name);
     try {
       const pkg = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8'));
       const { monkeyOptions } = await import(pathToFileURL(join(dir, 'vite.config.js')));
-      const { userscript, build } = monkeyOptions;
-      const fileName = build?.fileName ?? `${pkg.name}.user.js`;
-      if (fileName !== basename(fileName) || !fileName.endsWith('.user.js')) {
-        throw new Error('build.fileName must name a .user.js file in dist/');
+      const { userscript } = monkeyOptions;
+      const release = releaseOptions({ slug: pkg.name, version: pkg.version });
+      const assetFiles = Object.values(release.build);
+      const dist = join(dir, 'dist');
+      const expectedFiles = new Set(assetFiles);
+      for (const file of await readdir(dist)) {
+        if (/\.(user|meta)\.js$/.test(file) && !expectedFiles.has(file)) {
+          throw new Error(`unexpected release asset ${file}`);
+        }
       }
       const expected = {
+        ...release.userscript,
         name:
           typeof userscript.name === 'string'
             ? userscript.name
             : (userscript.name?.[''] ?? pkg.name),
         namespace: userscript.namespace,
-        version: userscript.version ?? pkg.version,
         match: userscript.match,
         grant: userscript.grant,
         'run-at': userscript['run-at'],
       };
-      const artifact = join(dir, 'dist', fileName);
-      verifyMetadata(await readFile(artifact, 'utf8'), expected);
+      for (const file of assetFiles) {
+        if (assetNames.has(file)) {
+          throw new Error(`duplicate release asset ${file} shared with ${assetNames.get(file)}`);
+        }
+        try {
+          verifyMetadata(await readFile(join(dist, file), 'utf8'), expected);
+        } catch (error) {
+          throw new Error(`${file}: ${error.message}`, { cause: error });
+        }
+        assetNames.set(file, workspace.name);
+      }
 
       const identity = JSON.stringify([expected.namespace, expected.name]);
       if (identities.has(identity)) {

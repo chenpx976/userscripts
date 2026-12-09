@@ -17,7 +17,11 @@ test('creates an independent workspace and leaves its files intact on a collisio
   const manifest = await readFile(manifestPath, 'utf8');
   assert.deepEqual((await readdir(dir)).sort(), ['package.json', 'src', 'test', 'vite.config.js']);
   assert.equal(JSON.parse(manifest).name, spec.slug);
-  assert.match(await readFile(join(dir, 'vite.config.js'), 'utf8'), /Example's Helper/);
+  const config = await readFile(join(dir, 'vite.config.js'), 'utf8');
+  assert.match(config, /Example's Helper/);
+  assert.match(config, /releaseOptions\(\{ slug: pkg\.name, version: pkg\.version \}\)/);
+  assert.match(config, /\.\.\.release\.userscript/);
+  assert.match(config, /build: release\.build/);
   assert.deepEqual(await readdir(join(dir, 'test')), ['main.test.js']);
 
   await assert.rejects(createScript({ ...spec, name: 'Duplicate' }, base), /脚本目录已存在/);
